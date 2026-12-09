@@ -39,7 +39,7 @@ def _test_image(path: Path) -> Path:
 def main() -> None:
     all_engines = {**ENGINES, **BENCH_ONLY}
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--engines", nargs="+", default=["qwen2511", "qwen2511-stock", "qwen21", "klein9b"],
+    p.add_argument("--engines", nargs="+", default=["qwen2511", "qwen2511-stock", "qwen21", "klein9b", "klein4b"],
                    choices=sorted(all_engines))
     p.add_argument("--sizes", nargs="+", type=int, default=[768, 1024], help="long edge in px")
     p.add_argument("--runs", type=int, default=2, help="runs per size; the first includes the cold load")

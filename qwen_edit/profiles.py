@@ -35,6 +35,12 @@ PROFILES: dict[str, dict[str, Profile]] = {
         "24": Profile(bits=8, encoder_bits=8, staged=False, fast_size=1024, quality_size=1536),
         "32+": Profile(bits=8, encoder_bits=8, staged=False, fast_size=1024, quality_size=2048),
     },
+    "klein4b": {
+        # 4B: q4 checkpoint ~3.6-4.6 GB loaded (mflux README).
+        "16": Profile(bits=8, encoder_bits=8, staged=True, fast_size=1024, quality_size=1024),
+        "24": Profile(bits=8, encoder_bits=8, staged=False, fast_size=1024, quality_size=1536),
+        "32+": Profile(bits=8, encoder_bits=None, staged=False, fast_size=1024, quality_size=2048),
+    },
 }
 
 

@@ -17,7 +17,7 @@ from pathlib import Path
 from qwen_edit import hardware
 from qwen_edit.config import default_models_dir
 from qwen_edit.engines import ENGINES
-from qwen_edit.engines.models import LIGHTNING_2511
+from qwen_edit.engines.models import LIGHTNING_2511, RUNTIME_LIGHTNING_MARKER
 from qwen_edit.profiles import profile_for
 
 
@@ -31,7 +31,17 @@ def _quantize_text_encoder(text_encoder, bits: int) -> None:
     nn.quantize(text_encoder, group_size=64, bits=bits, class_predicate=predicate)
 
 
-def build(engine_id: str, models_dir: Path, bits: int | None, encoder_bits: int | None, small_te: bool) -> Path:
+PREQUANTIZED_2511 = "mflux-community/qwen-image-edit-2511-mflux-q{bits}"
+
+
+def build(
+    engine_id: str,
+    models_dir: Path,
+    bits: int | None,
+    encoder_bits: int | None,
+    small_te: bool,
+    from_prequantized: bool = False,
+) -> Path:
     from mflux.models.common.config import ModelConfig
 
     hw = hardware.detect()
@@ -55,13 +65,23 @@ def build(engine_id: str, models_dir: Path, bits: int | None, encoder_bits: int 
     if engine_id == "qwen2511":
         from mflux.models.qwen.variants.edit.qwen_image_edit import QwenImageEdit
 
-        model = QwenImageEdit(
-            quantize=profile.bits,
-            model_config=ModelConfig.qwen_image_edit_2511(),
-            lora_paths=[LIGHTNING_2511],
-            lora_scales=[1.0],
-            bake_lora=True,
-        )
+        if from_prequantized:
+            # Low-disk / low-RAM path: start from mflux-community's already-quantized transformer
+            # (~29 GB download instead of ~58 GB, no bf16 quantizing on this machine). Lightning is
+            # not baked (re-quantizing a 4-bit layer would drop part of the LoRA), so the engine
+            # applies it at load time instead.
+            model = QwenImageEdit(
+                model_path=PREQUANTIZED_2511.format(bits=profile.bits),
+                model_config=ModelConfig.qwen_image_edit_2511(),
+            )
+        else:
+            model = QwenImageEdit(
+                quantize=profile.bits,
+                model_config=ModelConfig.qwen_image_edit_2511(),
+                lora_paths=[LIGHTNING_2511],
+                lora_scales=[1.0],
+                bake_lora=True,
+            )
         if profile.encoder_bits:
             _quantize_text_encoder(model.text_encoder, profile.encoder_bits)
     elif engine_id == "qwen21":
@@ -72,16 +92,19 @@ def build(engine_id: str, models_dir: Path, bits: int | None, encoder_bits: int 
             model_config=ModelConfig.qwen_image_21_turbo(),
             small_text_encoder=profile.small_text_encoder,
         )
-    elif engine_id == "klein9b":
+    elif engine_id in ("klein9b", "klein4b"):
         from mflux.models.flux2.variants import Flux2KleinEdit
 
-        model = Flux2KleinEdit(quantize=profile.bits, model_config=ModelConfig.flux2_klein_9b_kv())
+        cfg = ModelConfig.flux2_klein_9b_kv() if engine_id == "klein9b" else ModelConfig.flux2_klein_4b()
+        model = Flux2KleinEdit(quantize=profile.bits, model_config=cfg)
     else:
         raise SystemExit(f"Unknown engine {engine_id}")
 
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.name + ".partial")
     model.save_model(str(tmp))
+    if engine_id == "qwen2511" and from_prequantized:
+        (tmp / RUNTIME_LIGHTNING_MARKER).write_text(LIGHTNING_2511 + "\n")
     tmp.rename(out)
     print(f"Built in {time.perf_counter() - t0:.0f} s: {out}")
     return out
@@ -96,8 +119,15 @@ def main() -> None:
         "--encoder-bits", type=int, choices=[0, 4, 6, 8], help="Qwen 2511 text encoder bits; 0 keeps bf16"
     )
     p.add_argument("--small-text-encoder", action="store_true", help="Qwen-Image-2.1: 0.8B encoder")
+    p.add_argument(
+        "--from-prequantized",
+        action="store_true",
+        help="qwen2511: start from mflux-community's quantized weights (half the download, low RAM)",
+    )
     a = p.parse_args()
-    build(a.engine, a.models_dir, a.bits, a.encoder_bits, a.small_text_encoder)
+    if a.from_prequantized and a.engine != "qwen2511":
+        p.error("--from-prequantized only applies to qwen2511")
+    build(a.engine, a.models_dir, a.bits, a.encoder_bits, a.small_text_encoder, a.from_prequantized)
 
 
 if __name__ == "__main__":

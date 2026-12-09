@@ -13,6 +13,9 @@ LIGHTNING_2511 = (
 )
 
 
+RUNTIME_LIGHTNING_MARKER = "LIGHTNING_RUNTIME"
+
+
 def _lora_args(loras: tuple[LoraSpec, ...]):
     if not loras:
         return None, None
@@ -33,14 +36,16 @@ class Qwen2511Engine(Engine):
     def _build_model(self, loras):
         from qwen_edit.pipelines.qwen2511_fast import FastQwenImageEdit
 
-        paths, scales = _lora_args(loras)
         if self.is_built():
+            paths, scales, bake = self._checkpoint_lora_args(loras)
             return FastQwenImageEdit(
                 model_path=str(self.checkpoint_dir()),
                 model_config=ModelConfig.qwen_image_edit_2511(),
                 lora_paths=paths,
                 lora_scales=scales,
+                bake_lora=bake,
             )
+        paths, scales = _lora_args(loras)
         # Not built yet: quantize on load from the original weights (slow, high peak). Build first.
         return FastQwenImageEdit(
             quantize=self.profile.bits,
@@ -48,6 +53,13 @@ class Qwen2511Engine(Engine):
             lora_paths=[LIGHTNING_2511] + (paths or []),
             lora_scales=[1.0] + (scales or []),
         )
+
+    def _checkpoint_lora_args(self, loras):
+        paths, scales = _lora_args(loras)
+        if (self.checkpoint_dir() / RUNTIME_LIGHTNING_MARKER).exists():
+            # Built from pre-quantized weights: Lightning applied at load, unbaked (exact, small cost).
+            return [LIGHTNING_2511] + (paths or []), [1.0] + (scales or []), False
+        return paths, scales, True
 
     def _generate(self, req: EditRequest, width, height, steps, guidance):
         return self.model.generate_image(
@@ -71,12 +83,13 @@ class StockQwen2511Engine(Qwen2511Engine):
     def _build_model(self, loras):
         from mflux.models.qwen.variants.edit.qwen_image_edit import QwenImageEdit
 
-        paths, scales = _lora_args(loras)
+        paths, scales, bake = self._checkpoint_lora_args(loras)
         return QwenImageEdit(
             model_path=str(self.checkpoint_dir()),
             model_config=ModelConfig.qwen_image_edit_2511(),
             lora_paths=paths,
             lora_scales=scales,
+            bake_lora=bake,
         )
 
 
@@ -154,9 +167,34 @@ class Klein9BEngine(Engine):
         )
 
 
+class Klein4BEngine(Klein9BEngine):
+    """FLUX.2 Klein 4B: Apache-2.0, not gated on Hugging Face, smallest and fastest."""
+
+    id = "klein4b"
+    name = "FLUX.2 Klein 4B (4 steps, smallest)"
+    family = "flux2-klein-4b"
+
+    def checkpoint_dir(self) -> Path:
+        return self.models_dir / f"klein4b-q{self.profile.bits}"
+
+    def _build_model(self, loras):
+        from mflux.models.flux2.variants import Flux2KleinEdit
+
+        paths, scales = _lora_args(loras)
+        built = self.is_built()
+        return Flux2KleinEdit(
+            quantize=None if built else self.profile.bits,
+            model_path=str(self.checkpoint_dir()) if built else None,
+            model_config=ModelConfig.flux2_klein_4b(),
+            lora_paths=paths,
+            lora_scales=scales,
+        )
+
+
 ENGINES: dict[str, type[Engine]] = {
     Qwen2511Engine.id: Qwen2511Engine,
     Qwen21TurboEngine.id: Qwen21TurboEngine,
     Klein9BEngine.id: Klein9BEngine,
+    Klein4BEngine.id: Klein4BEngine,
 }
 BENCH_ONLY: dict[str, type[Engine]] = {StockQwen2511Engine.id: StockQwen2511Engine}

@@ -8,7 +8,8 @@ Three engines behind one simple UI:
 | --- | --- | --- |
 | Qwen-Image-Edit-2511 + Lightning | 4 | Best edit consistency, Qwen edit LoRAs |
 | Qwen-Image-2.1 Turbo | 8 | Newer 7B Qwen, multi-reference |
-| FLUX.2 Klein 9B-kv | 4 | Fastest, lowest memory |
+| FLUX.2 Klein 9B-kv | 4 | Fast, low memory |
+| FLUX.2 Klein 4B | 4 | Smallest and fastest, Apache-2.0 |
 
 What this adds on top of stock mflux for Qwen-Image-Edit:
 
@@ -39,6 +40,14 @@ The tier is picked from this Mac's RAM. Override with `--bits` / `--encoder-bits
 ```sh
 uv run qwen-edit-build qwen2511 --bits 4 --encoder-bits 8
 ```
+
+Short on disk or RAM (e.g. a 16 GB Mac with <100 GB free)? Start from mflux-community's pre-quantized weights instead: about 29 GB to download instead of 58 GB, and no bf16 quantizing on the machine. Lightning is then applied at load time instead of baked in.
+
+```sh
+uv run qwen-edit-build qwen2511 --bits 4 --encoder-bits 8 --from-prequantized
+```
+
+FLUX.2 Klein 9B is gated on Hugging Face: accept its license on the model page and run `uvx hf auth login` first. Klein 4B (`qwen-edit-build klein4b`) is Apache-2.0 and not gated.
 
 After building you can delete the original download from `~/.cache/huggingface/hub` to free space.
 
