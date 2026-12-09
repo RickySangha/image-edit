@@ -1,0 +1,27 @@
+[project]
+name = "qwen-edit"
+version = "0.1.0"
+description = "Fast local image editing on Apple Silicon (Qwen Image Edit, Qwen-Image-2.1, FLUX.2 Klein) via MLX"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    # Pinned: qwen_edit/pipelines subclasses mflux internals. Bump deliberately.
+    "mflux==0.24.0",
+    "gradio>=5.0",
+    "psutil>=6.0",
+]
+
+[project.scripts]
+qwen-edit = "qwen_edit.app:main"
+qwen-edit-build = "qwen_edit.build:main"
+qwen-edit-bench = "qwen_edit.bench:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["qwen_edit"]
+
+[tool.ruff]
+line-length = 110
