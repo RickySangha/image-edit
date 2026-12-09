@@ -20,7 +20,7 @@ What this adds on top of stock mflux for Qwen-Image-Edit:
 
 ```sh
 brew install uv            # if needed
-git clone <this repo> && cd qwen-edit
+git clone https://github.com/RickySangha/image-edit && cd image-edit
 uv sync
 ```
 
